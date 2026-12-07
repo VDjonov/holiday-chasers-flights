@@ -710,7 +710,7 @@ ROUTES = (
             ("Does Ryanair fly from Cork to Edinburgh every day?",
              "Ryanair's Cork to Edinburgh page says the flight runs every day, with one departure each day, and lists a fare in every month from November 2026 through October 2027."),
             ("Does Aer Lingus fly from Cork to Edinburgh?",
-             "Aer Lingus's Cork to Edinburgh page shows no fare for November 2026 through October 2027. The latest scan's carrier is whoever is named on the stored fares below."),
+             "Aer Lingus's Cork to Edinburgh page shows no fare for November 2026 through October 2027. The carrier from our latest check on the airline's website is whoever is named on the stored fares below."),
         ],
     },
     {
@@ -726,9 +726,9 @@ ROUTES = (
         ],
         "faqs": [
             ("How often does Dublin fly to Edinburgh?",
-             "Ryanair says every day, typically four to five departures. Aer Lingus's page is headed as direct flights and says multiple daily flights of about one hour. The table is only the returns the latest scan stored."),
+             "Ryanair says every day, typically four to five departures. Aer Lingus's page is headed as direct flights and says multiple daily flights of about one hour. The table is only the returns our latest check on the airline's website stored."),
             ("Is the Aer Lingus Dublin to Edinburgh flight direct?",
-             "Aer Lingus heads the page as direct flights and gives a flight time of about one hour. The same page warns that displayed fares may include a connection. This scan's table names the airline on each stored fare."),
+             "Aer Lingus heads the page as direct flights and gives a flight time of about one hour. The same page warns that displayed fares may include a connection. Our latest check on the airline's website names the airline on each stored fare."),
         ],
     },
     {
@@ -764,7 +764,7 @@ ROUTES = (
             ("How often does Dublin fly to Barcelona?",
              "Ryanair says every day, typically three to four departures. Aer Lingus says direct flights at least twice a day, about 2 hours 25 minutes, and warns that displayed fares may include a connection."),
             ("Which airline is in the Dublin to Barcelona table?",
-             "Only the airline on each stored fare. Ryanair and Aer Lingus both publish the route. A carrier appears in the table when the latest scan stored a return with that airline."),
+             "Only the airline on each stored fare. Ryanair and Aer Lingus both publish the route. A carrier appears in the table when our latest check on the airline's website stored a return with that airline."),
         ],
     },
     {
@@ -781,7 +781,7 @@ ROUTES = (
         "faqs": [
             ("How often does Cork fly to Fuerteventura?",
              "Ryanair says a few flights each month, with one departure on each operating day. It lists a fare in every month from November 2026 through October 2027. Aer Lingus has no Cork to Fuerteventura page."),
-            ("Can I do a weekend from Cork to Fuerteventura on this scan?",
+            ("Can I do a weekend from Cork to Fuerteventura on our latest check on the airline's website?",
              "Only if the stored departure is a Thursday, Friday or Saturday. A weekend here is 2 or 3 nights on one of those days. The paragraph above the table says whether the latest Cork fares are that shape or a one-week trip."),
         ],
     },
@@ -799,7 +799,7 @@ ROUTES = (
         "faqs": [
             ("How often does Dublin fly to Fuerteventura?",
              "Ryanair says most days of the week, about five flights a week, one departure on an operating day. Aer Lingus calls its Dublin flight direct, about 4 hours 20 minutes, and shows Saturday fares on 14, 21 and 28 November 2026."),
-            ("Is a Dublin to Fuerteventura weekend in this scan?",
+            ("Is a Dublin to Fuerteventura weekend in our latest check on the airline's website?",
              "A weekend here leaves Thursday, Friday or Saturday for 2 or 3 nights. The paragraph above the table says which of those the latest Dublin fares actually are."),
         ],
     },
@@ -2530,6 +2530,8 @@ def route_page_html(route, city, dest_slug, rows, updated, hand_checked=False):
     )
     if manual_only:
         note = "Direct flights only · hand-checked return, no bags"
+    elif hand_checked:
+        note = "Direct flights only · checked on the airline's own website"
     else:
         note = (
             f"Direct flights only · prices per person, return · last scanned {updated}"

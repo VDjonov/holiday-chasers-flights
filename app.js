@@ -1619,7 +1619,7 @@ function guideTimeline(d){
         </tr>`;}).join("")}</tbody>
     </table>` +
     (found.length > SHOW + 2
-      ? `<button class="rest-more" onclick="this.parentElement.querySelectorAll('.tl-hidden').forEach(e=>e.classList.remove('tl-hidden'));this.remove()">Show all ${found.length} scanned dates ↓</button>`
+      ? `<button class="rest-more" onclick="this.parentElement.querySelectorAll('.tl-hidden').forEach(e=>e.classList.remove('tl-hidden'));this.remove()">Show all ${found.length} checked dates ↓</button>`
       : "");
   window._gTimeline = found;
 }
@@ -1872,15 +1872,15 @@ function renderDirectTimeline(){
     </div>`;
 
   if (!rows.length) {
-    box.innerHTML = `<p style="color:var(--muted);font-size:14px">No scanned fares for ${cityName} from ${apCode === "ORK" ? "Cork" : "Dublin"} right now — it may not be a direct route from this airport.</p>` + aviaCta;
+    box.innerHTML = `<p style="color:var(--muted);font-size:14px">No checked fares for ${cityName} right now. We check fares all the time, so have a look back soon.</p>` + aviaCta;
     return;
   }
 
   const minPP = Math.min(...rows.map(r => r.pp));
   const fmtD = iso => new Date(iso + "T00:00:00").toLocaleDateString("en-IE", {day:"numeric", month:"short"});
   box.innerHTML = `
-    <div style="font-weight:700;font-size:15px;margin:6px 0 4px">Every scanned date for ${cityName} — cheapest first-glance planner</div>
-    <div style="font-size:12px;color:var(--muted);margin-bottom:12px">Real return fares per person, refreshed automatically every few days.</div>
+    <div style="font-weight:700;font-size:15px;margin:6px 0 4px">Every checked date for ${cityName} — cheapest first-glance planner</div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:12px">Real return fares per person, checked on the airline's own website.</div>
     <table class="results-table">
       <thead><tr><th>Trip</th><th>Dates</th><th>Per person</th><th>Airline</th><th></th></tr></thead>
       <tbody>${rows.map(r => {
@@ -1956,15 +1956,15 @@ function searchEuropeFromCache(){
       return;
     }
     box.innerHTML = `
-      <p style="font-size:14px;color:var(--muted)">We don't scan ${city} regularly (it's beyond our direct-route boards) — pick your outbound and return dates above and we'll open the full trip planner straight away.</p>`;
+      <p style="font-size:14px;color:var(--muted)">We don't check ${city} regularly, so it's beyond our direct-route boards — pick your outbound and return dates above and we'll open the full trip planner straight away.</p>`;
     return;
   }
 
   const fmtD = iso => new Date(iso + "T00:00:00").toLocaleDateString("en-IE", {day:"numeric", month:"short"});
   const top = found.slice(0, 6);
   box.innerHTML = `
-    <div style="font-weight:700;font-size:15px;margin-bottom:4px">Recently scanned fares to ${city}</div>
-    <div style="font-size:12px;color:var(--muted);margin-bottom:12px">From our automatic scans — your exact dates may differ, check live below.</div>
+    <div style="font-weight:700;font-size:15px;margin-bottom:4px">Recently checked fares to ${city}</div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:12px">From our own fare checks on the airline's website — your exact dates may differ, check live below.</div>
     <table class="results-table">
       <thead><tr><th>From</th><th>Dates</th><th>Per person</th><th>Airline</th><th></th></tr></thead>
       <tbody>${top.map(r => {
@@ -2161,7 +2161,7 @@ function onPlanCityChange() {
     const teaser = price !== null ? ` · from €${fmtMoney(price)}pp` : "";
     badge.innerHTML = `<span style="display:inline-flex;align-items:center;gap:9px;background:var(--gold-soft);border:1px solid var(--gold);border-radius:100px;padding:8px 16px;font-size:13px;font-weight:600;color:var(--ink)"><span style="font-size:14px">✈</span> Direct from ${where}${teaser}</span>`;
   } else {
-    badge.innerHTML = `<span style="font-size:13px;color:var(--muted)">We don't fly here direct — we'll open the full planner and search live prices for your dates.</span>`;
+    badge.innerHTML = `<span style="font-size:13px;color:var(--muted)">We don't fly here direct — we'll open the full planner and check prices for your dates on the airline's site.</span>`;
   }
 }
 
@@ -2793,7 +2793,7 @@ async function openDetail(d, dep, ret, groupSize, cacheTravellers, planner = fal
 
     <div class="dt-section dt-complete">
       <h2>🧳 Complete the trip</h2>
-      <div class="dt-sub">Everything for ${nights} night${nights>1?'s':''} in ${d.city} — tap any line to compare live prices.</div>
+      <div class="dt-sub">Everything for ${nights} night${nights>1?'s':''} in ${d.city} — tap any line to compare prices on the provider's site.</div>
       <div class="trip-calc">
         <a class="tc-row tc-flight" id="tcFlightRow" href="${hasPrice ? flightUrl(d.airlines, flightOrigin, d.code, dep, ret, selAdults, selChildren) : liveFlightUrl}"${tripAttrs(flightOrigin, d.code, d.airlines, dep, ret)} target="_blank" rel="noopener noreferrer${hasPrice ? '' : ' sponsored'}">
           <span class="tc-ic">✈️</span><span class="tc-lbl" id="tcFlightLbl">Flights · ${groupLbl}${hasPrice ? '' : ' · live on Aviasales'}</span>
@@ -2816,12 +2816,12 @@ async function openDetail(d, dep, ret, groupSize, cacheTravellers, planner = fal
           <span class="tc-val">~ €${(hasPrice ? groupTot : 0) + costs.hotel*nights}${hasPrice ? '' : ' + flights'}</span>
         </div>
       </div>
-      <div class="tc-note">Estimates from typical ${d.city} prices — live prices shown when you tap through. Book each part with the provider directly.</div>
+      <div class="tc-note">Estimates from typical ${d.city} prices — current prices shown when you tap through. Book each part with the provider directly.</div>
     </div>
 
     <div class="dt-section" id="dtTimelineSection" style="display:none">
-      <h2>🗓️ Every scanned date for ${d.city} — cheapest first-glance planner</h2>
-      <div class="dt-sub">From our automatic scans of the next weeks — tap any row to see the full trip on those dates.</div>
+      <h2>🗓️ Every checked date for ${d.city} — cheapest first-glance planner</h2>
+      <div class="dt-sub">From our own fare checks on the airline's website — tap any row to see the full trip on those dates.</div>
       <div id="dtTimeline"></div>
     </div>
 
@@ -2997,7 +2997,7 @@ function guideAltAirportBanner(d, dep, ret){
     <div class="alt-airport-banner" role="button" tabindex="0"
          onclick='openDetail(${dealJson}, "${ad.depart_date || ab.depart_date}", "${ad.return_date || ab.return_date}", ${g.groupSize || 1}, ${_cacheTrav()}, ${g.planner === true})'>
       <span class="aab-plane">✈</span>
-      <span class="aab-text">${save ? `<b>${otherName} is €${fmtMoney(save)} cheaper</b> for this trip` : `<b>Also flies from ${otherName}</b>`} — from <b>€${fmtMoney(otherBest.pp)}pp</b> on scanned dates</span>
+      <span class="aab-text">${save ? `<b>${otherName} is €${fmtMoney(save)} cheaper</b> for this trip` : `<b>Also flies from ${otherName}</b>`} — from <b>€${fmtMoney(otherBest.pp)}pp</b> on checked dates</span>
       <span class="aab-cta">See ${otherName} dates →</span>
     </div>`;
 }
