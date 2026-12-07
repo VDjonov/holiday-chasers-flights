@@ -9,9 +9,11 @@ data/manual_fares.csv, named in the summary, and left off the site.
 Usage:
     python scripts/update_manual_fares.py path/to/scout.csv [more.csv ...]
 
-The merge key is origin, destination, out_date, ret_date, and airline.
-The row with the newest checked_at_utc is kept. An equal timestamp keeps
-the row from the file you just passed.
+Safe to run several times a day as the scout file grows. The merge key is
+origin, destination, out_date, ret_date, and airline. The row with the
+newest checked_at_utc is kept. An equal timestamp keeps the row from the
+file you just passed. Running the same file again does not add a second
+copy. Ryanair, KLM and Aer Lingus for the same dates stay as separate rows.
 """
 
 import csv

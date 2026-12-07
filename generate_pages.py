@@ -966,6 +966,10 @@ def collect_fares(cache, code):
                              if (d.get("code") or "").upper() in wanted), None)
                 if not deal:
                     continue
+                if deal.get("source") in ("flightapi", "serpapi"):
+                    continue
+                if not deal.get("checked_at"):
+                    continue
                 rows.append({
                     "from": ap_name,
                     "kind": kind,
@@ -1052,20 +1056,146 @@ def _page_origin_pairs(code):
     return [("Cork", "ORK"), ("Dublin", "DUB")]
 
 
-def empty_heading(hand_checked):
+def no_fare_sentence(city):
+    return (
+        f"No checked fare for {city} right now. "
+        "We check fares all the time, so have a look back soon."
+    )
+
+
+def planner_answer(city):
+    return (
+        f"Open the trip planner on our homepage. It shows the fares we've checked for {city}, "
+        "with the date of each check, and builds the rest of the trip around them. "
+        "Always confirm the price on the airline's site before you book."
+    )
+
+
+def deal_button_label(city):
+    return f"Open the {city} deal: checked fares, hotels & costs"
+
+
+def _upcoming_weekend(today=None):
+    today = today or dt.date.today()
+    fri = today + dt.timedelta(days=(4 - today.weekday()) % 7)
+    return fri.isoformat(), (fri + dt.timedelta(days=2)).isoformat()
+
+
+def _ryanair_search(origin, dest, dep, ret):
+    query = urlencode({
+        "originIata": origin,
+        "destinationIata": dest,
+        "dateOut": dep,
+        "dateIn": ret,
+        "isReturn": "true",
+        "adults": "1",
+        "teens": "0",
+        "children": "0",
+        "infants": "0",
+    })
+    return f"https://www.ryanair.com/ie/en/trip/flights/select?{query}"
+
+
+def _aerlingus_search(origin, dest, dep, ret):
+    query = urlencode({
+        "fareType": "RETURN",
+        "fareCategory": "ECONOMY",
+        "numAdults": "1",
+        "numYoungAdults": "0",
+        "numChildren": "0",
+        "numInfants": "0",
+        "groupBooking": "false",
+        "sourceAirportCode_0": origin,
+        "destinationAirportCode_0": dest,
+        "departureDate_0": dep,
+        "sourceAirportCode_1": dest,
+        "destinationAirportCode_1": origin,
+        "departureDate_1": ret,
+    })
+    return f"https://www.aerlingus.com/app/make/flight-search-result?{query}"
+
+
+def _klm_search(origin, dest, dep, ret):
+    conn = f"{origin}:A:{dep}>{dest}:A:{ret}"
+    query = urlencode({
+        "connections": conn,
+        "pax": "1:0:0:0",
+        "cabinClass": "ECONOMY",
+    })
+    return f"https://www.klm.com/search/offers?{query}"
+
+
+def _aviasales_search(origin, dest, dep, ret):
+    seg = f"{origin}{dep[8:10]}{dep[5:7]}{dest}{ret[8:10]}{ret[5:7]}1"
+    return f"https://www.aviasales.com/search/{seg}?marker=543929&currency=eur&locale=en"
+
+
+def _outbound_link(href, label, dest_code, city, origin, airline, dep, ret):
+    return (
+        f'<a class="cta" href="{html_lib.escape(href, quote=True)}" '
+        'data-hc-event="outbound_click" '
+        f'data-hc-destination="{html_lib.escape(dest_code, quote=True)}" '
+        f'data-hc-dest="{html_lib.escape(dest_code, quote=True)}" '
+        f'data-hc-from="{html_lib.escape(origin, quote=True)}" '
+        f'data-hc-airline="{html_lib.escape(airline, quote=True)}" '
+        f'data-hc-out="{html_lib.escape(dep, quote=True)}" '
+        f'data-hc-ret="{html_lib.escape(ret, quote=True)}" '
+        'target="_blank" rel="noopener noreferrer">'
+        f'{html_lib.escape(label)}</a>'
+    )
+
+
+def search_links_html(code, city, origins=None):
+    """Airline search plus the existing Aviasales link. No new tracking parameters."""
+    if origins is None:
+        origins = [ap for _name, ap in _page_origin_pairs(code)] or ["DUB"]
+    origin = origins[0]
+    dep, ret = _upcoming_weekend()
+    links = [
+        _outbound_link(
+            _ryanair_search(origin, code, dep, ret),
+            "Check prices for your dates on the airline's site",
+            code, city, origin, "Ryanair", dep, ret,
+        ),
+        _outbound_link(
+            _aerlingus_search(origin, code, dep, ret),
+            "Check prices for your dates on aerlingus.com",
+            code, city, origin, "Aer Lingus", dep, ret,
+        ),
+        _outbound_link(
+            _klm_search(origin, code, dep, ret),
+            "Check prices for your dates on klm.com",
+            code, city, origin, "KLM", dep, ret,
+        ),
+        _outbound_link(
+            _aviasales_search(origin, code, dep, ret),
+            "Search on Aviasales",
+            code, city, origin, "", dep, ret,
+        ),
+    ]
+    return '<p class="fare-search">' + " ".join(links) + "</p>"
+
+
+def empty_heading(hand_checked, city=""):
+    if hand_checked and city:
+        return no_fare_sentence(city)
     return "No hand-checked fare yet" if hand_checked else "No fare in the current scan"
 
 
-def empty_fare_block(city, hand_checked, with_estimate=True):
+def empty_fare_block(city, hand_checked, with_estimate=True, code=""):
     """The panel for a page that has no stored price. Never states one."""
-    heading = empty_heading(hand_checked)
+    heading = empty_heading(hand_checked, city)
     if hand_checked:
-        detail = (
-            f"No price is shown for {html_lib.escape(city)}. "
-            "A fare appears here only after it is checked on the airline site. "
-            "Nothing on this page is an estimated price."
+        detail = html_lib.escape(no_fare_sentence(city))
+        links = search_links_html(code, city) if code else ""
+        return (
+            "<div class=\"empty-fare\">\n"
+            f"<h2>{html_lib.escape(heading)}</h2>\n"
+            f"<p>{detail}</p>\n"
+            f"{links}\n"
+            "</div>"
         )
-    elif with_estimate:
+    if with_estimate:
         detail = (
             f"No price is shown for {html_lib.escape(city)}. "
             "A fare appears here only after a scan stores a real return. "
@@ -1087,12 +1217,7 @@ def empty_fare_block(city, hand_checked, with_estimate=True):
 def empty_copy(code, city, updated, hand_checked=False):
     """Honest explanation when the cache has no fare. Never states a price."""
     if hand_checked:
-        who = " and ".join(name for name, _ap in _page_origin_pairs(code))
-        return (
-            f"No hand-checked fare yet ({updated}). "
-            f"This page is for direct returns from {who}. "
-            "A price is shown here only after a fare is read on the airline site."
-        )
+        return no_fare_sentence(city)
     if code in PAGE_ORIGINS:
         who = " and ".join(name for name, _ap in _page_origin_pairs(code))
         return (
@@ -1197,18 +1322,15 @@ a.fare-link{color:inherit}
     var then = new Date(tr.getAttribute("data-checked-at"));
     if (!el || isNaN(then.getTime())) continue;
     var age = now - then.getTime();
-    if (age >= HIDE_HOURS * 3600000) {
+    // STALE_HOURS is the single cutoff. HIDE_HOURS is the 7-day drop.
+    if (age >= STALE_HOURS * 3600000 || age >= HIDE_HOURS * 3600000) {
       if (tr.parentNode) tr.parentNode.removeChild(tr);
       continue;
     }
     var host = el.getAttribute("data-host") || "the airline site";
     var dublin = el.getAttribute("data-dublin") || "";
-    var stale = age >= STALE_HOURS * 3600000;
-    if (stale) el.setAttribute("data-stale", "1");
-    else el.removeAttribute("data-stale");
-    var when = dublin ? " (" + dublin + " Dublin)" : "";
-    var warn = stale ? " · fare may have changed" : "";
-    el.textContent = "Checked on " + host + " " + rel(then) + when + warn;
+    el.removeAttribute("data-stale");
+    el.textContent = dublin ? ("Checked " + dublin + " on " + host) : ("Checked on " + host);
   }
   var blocks = document.querySelectorAll("[data-fare-block]");
   for (var j = 0; j < blocks.length; j++) {
@@ -1282,6 +1404,20 @@ def relative_checked(iso, now=None):
     return f"{days} {unit} ago"
 
 
+def _fare_is_hidden(row, now=None):
+    """Hide once the check is older than STALE_HOURS, and keep the 7-day drop."""
+    checked = row.get("checked_at") or ""
+    if not checked:
+        return False
+    try:
+        age = _checked_moment(checked, now)
+    except (ValueError, TypeError):
+        return bool(row.get("stale"))
+    if age > dt.timedelta(hours=manual_fares.HIDE_HOURS):
+        return True
+    return age > dt.timedelta(hours=manual_fares.STALE_HOURS)
+
+
 def _row_is_stale(row, now=None):
     checked = row.get("checked_at") or ""
     if not checked:
@@ -1307,23 +1443,40 @@ def checked_price_extra(row):
     return manual_price_html(row, linked=False)
 
 
+def checked_stamp(row):
+    """Irish time from the stored UTC check, not a hardcoded airline."""
+    checked = row.get("checked_at") or ""
+    if not checked:
+        return row.get("checked_at_dublin") or ""
+    try:
+        text = checked.strip()
+        if text.endswith("Z"):
+            text = text[:-1] + "+00:00"
+        when = dt.datetime.fromisoformat(text)
+    except (ValueError, TypeError):
+        return row.get("checked_at_dublin") or ""
+    return manual_fares.dublin_stamp(when)
+
+
+def checked_phrase(row):
+    host = _fare_host(row.get("source_url") or "") or "the airline site"
+    stamp = checked_stamp(row)
+    if stamp:
+        return f"Checked {stamp} on {host}"
+    return f"Checked on {host}"
+
+
 def checked_line(row):
     checked = row.get("checked_at") or ""
     if not checked:
         return ""
     host = _fare_host(row.get("source_url") or "") or "the airline site"
-    dublin = row.get("checked_at_dublin") or ""
-    stale = _row_is_stale(row)
-    stale_attr = ' data-stale="1"' if stale else ""
-    fallback = f"Checked on {html_lib.escape(host)} {html_lib.escape(relative_checked(checked))}"
-    if dublin:
-        fallback += f" ({html_lib.escape(dublin)} Dublin)"
-    if stale:
-        fallback += " · fare may have changed"
+    dublin = checked_stamp(row)
+    phrase = html_lib.escape(checked_phrase(row))
     return (
         f"<div class=\"checked\" data-checked-at=\"{html_lib.escape(checked, quote=True)}\""
         f" data-host=\"{html_lib.escape(host, quote=True)}\""
-        f" data-dublin=\"{html_lib.escape(dublin, quote=True)}\"{stale_attr}>{fallback}</div>"
+        f" data-dublin=\"{html_lib.escape(dublin, quote=True)}\">{phrase}</div>"
     )
 
 
@@ -1333,8 +1486,20 @@ def manual_price_html(row, linked=True):
     if not linked or not row.get("source_url"):
         return f" <span class=\"basis\">{html_lib.escape(phrase)}</span>{line}"
     url = html_lib.escape(row["source_url"], quote=True)
+    origin = AP_CODE.get(row.get("from") or "", "")
+    dest = row.get("code") or ""
+    airline = row.get("airline") or ""
+    dep = row.get("dep") or ""
+    ret = row.get("ret") or ""
     return (
-        f"<a class=\"fare-link\" href=\"{url}\" rel=\"noopener noreferrer\" target=\"_blank\">"
+        f"<a class=\"fare-link\" href=\"{url}\" rel=\"noopener noreferrer\" target=\"_blank\""
+        f" data-hc-event=\"outbound_click\""
+        f" data-hc-destination=\"{html_lib.escape(dest, quote=True)}\""
+        f" data-hc-dest=\"{html_lib.escape(dest, quote=True)}\""
+        f" data-hc-from=\"{html_lib.escape(origin, quote=True)}\""
+        f" data-hc-airline=\"{html_lib.escape(airline, quote=True)}\""
+        f" data-hc-out=\"{html_lib.escape(dep, quote=True)}\""
+        f" data-hc-ret=\"{html_lib.escape(ret, quote=True)}\">"
         f"{html_lib.escape(phrase)}</a>{line}"
     )
 
@@ -1406,7 +1571,7 @@ def _scan_paragraph(origin, rows, hand_checked=False):
         return " ".join(bits) + " It is not a fare from the FlightAPI scan."
     if not scanned:
         if hand_checked:
-            return f"No hand-checked {origin} fare yet."
+            return f"No checked fare from {origin} right now."
         return f"The latest scan stored no {origin} fare."
     rows = scanned
     airlines = _name_list(sorted({
@@ -1473,6 +1638,8 @@ def trip_fit_paragraph(origin, rows, hand_checked=False):
             f"The {origin} fare in the table was opened on the airline site. "
             "It is not one of the weekend or one-week dates from the FlightAPI scan."
         )
+    if hand_checked and not manual:
+        return f"No checked fare from {origin} right now."
     def shape(group, label):
         if not group:
             return f"The latest scan stored no {label} trip from {origin}."
@@ -1600,7 +1767,7 @@ def page_html(code, slug, city, country, blurb, rows, updated, fare_counts, hand
         )
     else:
         desc = (
-            f"{h1}. No hand-checked fare yet. No price is estimated."
+            f"{h1}. {no_fare_sentence(city)}"
             if hand_checked else
             f"{h1}. No fare in the current scan. No price is estimated."
         )
@@ -1627,7 +1794,7 @@ def page_html(code, slug, city, country, blurb, rows, updated, fare_counts, hand
             f"· 💡 = midweek saver"
         )
         related_heading = "More destinations"
-        cta_label = f"Open the {city} deal — live prices, hotels &amp; costs →"
+        cta_label = html_lib.escape(deal_button_label(city))
         faq = [
             (f"How much are flights to {city} from Ireland right now?",
              f"The cheapest direct return we found on our latest scan is €{min_p} per person. "
@@ -1638,14 +1805,13 @@ def page_html(code, slug, city, country, blurb, rows, updated, fare_counts, hand
              if airlines else
              "The latest scan stored no airline name for this city."),
             (f"What's the best way to find cheap dates for {city}?",
-             "Open the trip planner on our homepage — it uses the same scanned fares "
-             "and builds the trip around the date you pick."),
+             planner_answer(city)),
         ]
     else:
         lead = gap
         if hand_checked:
-            note = f"Direct flights only · no bag · no hand-checked fare yet ({updated})"
-            cta_label = "See hand-checked Cork &amp; Dublin deals →"
+            note = f"Direct flights only · no bag · {no_fare_sentence(city)}"
+            cta_label = "See checked Cork &amp; Dublin deals →"
         else:
             note = f"Direct flights only · prices per person, return · last scanned {updated}"
             cta_label = "See Cork &amp; Dublin deals that are on the board →"
@@ -1728,6 +1894,7 @@ def page_html(code, slug, city, country, blurb, rows, updated, fare_counts, hand
                  if airlines else
                  "The price links to the airline page that was opened."),
                 ("Is this the same figure as the homepage board?", same_board),
+                (f"What's the best way to find cheap dates for {city}?", planner_answer(city)),
             ]
         else:
             cheapest = min(rows, key=lambda r: r["price"])
@@ -1830,12 +1997,12 @@ def page_html(code, slug, city, country, blurb, rows, updated, fare_counts, hand
         if manual_rows:
             fallback = (
                 "<template data-manual-fallback>\n"
-                + empty_fare_block(city, hand_checked)
+                + empty_fare_block(city, hand_checked, code=code)
                 + "</template>\n"
             )
             fare_block = f"<div data-fare-block=\"1\">\n{fare_block}{fallback}</div>"
     else:
-        fare_block = empty_fare_block(city, hand_checked) + f"\n<p class=\"note\">{note}</p>"
+        fare_block = empty_fare_block(city, hand_checked, code=code) + f"\n<p class=\"note\">{note}</p>"
     h1_html = html_lib.escape(h1)
     title = html_lib.escape(title)
     desc = html_lib.escape(desc, quote=True)
@@ -1981,7 +2148,7 @@ def popular_routes_html():
     for href, name, label, note in POPULAR_ROUTES:
         if HAND_CHECKED_SITE and FARE_BY_HREF is not None:
             if not FARE_BY_HREF.get(href):
-                note = "No hand-checked fare yet"
+                note = "No checked fare right now"
             elif "scan" in note.lower():
                 note = "Hand-checked fare"
         cards.append(
@@ -2198,9 +2365,9 @@ def sitemap_entry(loc, freq, priority, lastmod):
             f"<priority>{priority}</priority>{last}</url>")
 
 
-def _fare_table(rows, empty_city, hand_checked=False):
+def _fare_table(rows, empty_city, hand_checked=False, code=""):
     if not rows:
-        return empty_fare_block(empty_city, hand_checked, with_estimate=False)
+        return empty_fare_block(empty_city, hand_checked, with_estimate=False, code=code)
     body = fare_tbody(rows)
     table = (
         "<div class=\"table-wrap\">\n<table>\n"
@@ -2211,7 +2378,7 @@ def _fare_table(rows, empty_city, hand_checked=False):
         return table
     fallback = (
         "<template data-manual-fallback>\n"
-        + empty_fare_block(empty_city, hand_checked, with_estimate=False)
+        + empty_fare_block(empty_city, hand_checked, with_estimate=False, code=code)
         + "</template>"
     )
     return f"<div data-fare-block=\"1\">\n{table}\n{fallback}\n</div>"
@@ -2254,9 +2421,10 @@ def route_page_html(route, city, dest_slug, rows, updated, hand_checked=False):
         )
     else:
         if hand_checked:
-            desc = f"{h1}. No hand-checked fare yet. No price is estimated."
+            desc = f"{h1}. {no_fare_sentence(city)}"
             lead = (
-                f"No hand-checked {origin} to {city} fare yet, so no price is shown. "
+                f"{no_fare_sentence(city)} "
+                f"No {origin} to {city} price is shown. "
                 "Nothing below is an estimated fare."
             )
         else:
@@ -2348,7 +2516,7 @@ def route_page_html(route, city, dest_slug, rows, updated, hand_checked=False):
         origin=html_lib.escape(origin_code, quote=True),
         dates=date_attrs,
         label=html_lib.escape(
-            f"Open the {city} deal — live prices, hotels & costs →" if mine
+            deal_button_label(city) if mine
             else "See Cork & Dublin deals that are on the board →"
         ),
     )
@@ -2435,7 +2603,7 @@ footer a.ext{{color:var(--ink);font-weight:600;border-bottom:1px solid var(--gol
 {body}
 {transport_html}
 <h2>Fares on this route</h2>
-{_fare_table(mine, city, hand_checked=hand_checked)}
+{_fare_table(mine, city, hand_checked=hand_checked, code=route["code"])}
 <p class="note">{note}</p>
 <h2>Good to know</h2>
 {faq_html}
@@ -2534,7 +2702,9 @@ def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     collected = []
     for code, (slug, city, country, blurb) in CITIES.items():
-        flight_rows = collect_fares(cache, code)
+        flight_rows = [
+            row for row in collect_fares(cache, code) if not _fare_is_hidden(row)
+        ]
         rows = supplement_rows(code, flight_rows, manual_deals)
         collected.append((code, slug, city, country, blurb, rows))
     fare_counts = {code: len(rows) for code, _slug, _city, _country, _blurb, rows in collected}

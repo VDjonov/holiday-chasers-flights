@@ -41,6 +41,7 @@ function hcConsent(accepted){
 // origin is included only when the link carries data-hc-origin (DUB/ORK).
 const HC_CLICK_EVENTS = {
   flight_click: true,
+  outbound_click: true,
   stay_click: true,
   trip_calc_click: true,
   restaurant_click: true
@@ -63,8 +64,19 @@ function hcTrackDestinationClick(e){
   const dest = a.getAttribute("data-hc-dest");
   const source = a.getAttribute("data-hc-source");
   const origin = a.getAttribute("data-hc-origin");
+  const from = a.getAttribute("data-hc-from") || origin;
+  const airline = a.getAttribute("data-hc-airline");
   const out = a.getAttribute("data-hc-out");
   const ret = a.getAttribute("data-hc-ret");
+  if (name === "outbound_click") {
+    if (destination || dest) params.destination = destination || dest;
+    if (from) params.from = from;
+    if (airline) params.airline = airline;
+    if (out && /^\d{4}-\d{2}-\d{2}$/.test(out)) params.out = out;
+    if (ret && /^\d{4}-\d{2}-\d{2}$/.test(ret)) params.ret = ret;
+    gtag("event", name, params);
+    return;
+  }
   if (destination) params.destination = destination;
   if (dest) params.dest = dest;
   if (source) params.source = source;

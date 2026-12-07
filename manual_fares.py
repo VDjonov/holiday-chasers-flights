@@ -122,13 +122,28 @@ DESTINATIONS = {
     "FNC": ("Funchal", "Portugal", ""),
 }
 
+# One freshness window for the whole site. Raise MANUAL_FARE_STALE_HOURS when
+# the check loop (Ryanair, then KLM, Aer Lingus, then the other airlines)
+# takes longer than 48 hours to come back around. The 7-day drop is separate.
+STALE_HOURS = int(os.environ.get("MANUAL_FARE_STALE_HOURS", "48"))
+HIDE_HOURS = int(os.environ.get("MANUAL_FARE_HIDE_HOURS", "168"))
+
 AIRLINES = {
     "ryanair": ("Ryanair", ("ryanair.com", "www.ryanair.com")),
     "aer lingus": ("Aer Lingus", ("aerlingus.com", "www.aerlingus.com")),
+    "klm": ("KLM", ("klm.com", "www.klm.com")),
+    "easyjet": ("easyJet", ("easyjet.com", "www.easyjet.com")),
+    "transavia": ("Transavia", ("transavia.com", "www.transavia.com")),
+    "lufthansa": ("Lufthansa", ("lufthansa.com", "www.lufthansa.com")),
+    "air france": ("Air France", ("airfrance.com", "www.airfrance.com", "airfrance.ie", "www.airfrance.ie")),
+    "vueling": ("Vueling", ("vueling.com", "www.vueling.com")),
+    "iberia": ("Iberia", ("iberia.com", "www.iberia.com")),
 }
-
-STALE_HOURS = int(os.environ.get("MANUAL_FARE_STALE_HOURS", "48"))
-HIDE_HOURS = int(os.environ.get("MANUAL_FARE_HIDE_HOURS", "168"))
+# A fare from another carrier is accepted when source_url is that airline's
+# own site. Metasearch hosts are not an airline site.
+METASEARCH_ROOTS = {
+    "skyscanner", "kayak", "google", "expedia", "aviasales", "momondo",
+}
 SUM_TOLERANCE = Decimal("0.50")
 MAX_PRICE = Decimal("5000")
 FUTURE_SKEW = dt.timedelta(minutes=5)
@@ -161,8 +176,44 @@ def utc_z(when):
 
 
 def dublin_stamp(when):
+    """Irish time as 'Mon 7 Dec, 06:45'. The site puts the airline host after it."""
     local = when.astimezone(DUBLIN)
-    return f"{local.day} {local.strftime('%b %Y')}, {local.strftime('%H:%M')}"
+    return f"{local.strftime('%a')} {local.day} {local.strftime('%b')}, {local.strftime('%H:%M')}"
+
+
+def source_host(url):
+    host = (urlparse(url or "").hostname or "").lower()
+    if host.startswith("www."):
+        host = host[4:]
+    return host
+
+
+def airline_record(name, host):
+    """Return (display name, error). error is None when the row can be shown.
+
+    Known carriers must use their own site. Any other carrier is accepted
+    when source_url is that airline's site, so a growing check loop can add
+    KLM, Aer Lingus and the rest without a code change for every name.
+    """
+    key = (name or "").strip().lower()
+    if key in AIRLINES:
+        display, hosts = AIRLINES[key]
+        if host not in hosts:
+            allowed = " or ".join(hosts)
+            return None, f"source_url host must be {allowed} for {display}"
+        return display, None
+    if not re.fullmatch(r"[a-z][a-z .'-]{1,40}", key):
+        return None, "airline must be Ryanair, Aer Lingus, KLM, or another carrier"
+    root = (host or "").split(".")[0]
+    compact = re.sub(r"[^a-z]", "", key)
+    if not root or root in METASEARCH_ROOTS:
+        return None, "source_url must be the airline's own site"
+    if compact not in root and root not in compact:
+        return None, f"source_url host must be the airline's own site for {name.strip()}"
+    raw = name.strip()
+    if raw.isupper() and len(raw) <= 4:
+        return raw, None
+    return raw, None
 
 
 def money_number(amount):
@@ -279,10 +330,6 @@ def validate_row(line_no, row, now):
     if not TRIP_RE.fullmatch(trip):
         bad("trip_type must be a short slug such as weekend, week or christmas")
 
-    airline_key = row["airline"].strip().lower()
-    if airline_key not in AIRLINES:
-        bad("airline must be Ryanair or Aer Lingus")
-
     for field in ("out_flight", "ret_flight"):
         flight = norm_flight(row[field])
         if not FLIGHT_RE.fullmatch(flight):
@@ -308,9 +355,10 @@ def validate_row(line_no, row, now):
     host = (parsed_url.hostname or "").lower()
     if parsed_url.scheme != "https" or parsed_url.username or parsed_url.password:
         bad("source_url must be an https URL with no username or password")
-    elif airline_key in AIRLINES and host not in AIRLINES[airline_key][1]:
-        allowed = " or ".join(AIRLINES[airline_key][1])
-        bad(f"source_url host must be {allowed} for {AIRLINES[airline_key][0]}")
+    else:
+        _display, airline_error = airline_record(row["airline"], host)
+        if airline_error:
+            bad(airline_error)
 
     checked = parse_checked(row["checked_at_utc"]) if row["checked_at_utc"] else None
     if checked is None:
@@ -339,7 +387,9 @@ def _deal_from(row, now):
     origin = row["origin"].upper()
     dest = row["destination"].upper()
     city, country, airport_label = DESTINATIONS[dest]
-    airline_name = AIRLINES[row["airline"].strip().lower()][0]
+    host = (urlparse(row["source_url"]).hostname or "").lower()
+    airline_name, _airline_error = airline_record(row["airline"], host)
+    airline_name = airline_name or row["airline"].strip()
     checked = parse_checked(row["checked_at_utc"])
     age = now.astimezone(dt.timezone.utc) - checked
     out_day = dt.date.fromisoformat(row["out_date"])
@@ -467,6 +517,86 @@ def merge_fare_rows(existing, incoming):
     return merged, stats
 
 
+def _board_shell(depart, ret, nights):
+    out_day = dt.date.fromisoformat(depart)
+    ret_day = dt.date.fromisoformat(ret)
+    return {
+        "depart_date": depart,
+        "return_date": ret,
+        "nights": nights,
+        "label": f"{out_day.strftime('%a %d %b')} – {ret_day.strftime('%a %d %b')}",
+        "deals": [],
+    }
+
+
+def _scan_windows(today):
+    """8 Fri–Sun weekends and 10 Sat–Sat weeks, the same anchors as refresh_deals.
+
+    Boards start the week after `today`, then roll forward. A checked fare
+    lands on a board only when its dates are that window. Other checked fares
+    stay on special boards so the destination page can still show them.
+    """
+    import refresh_deals
+
+    def starts(weekday, count):
+        days = (7 - today.weekday()) % 7 or 7
+        monday = today + dt.timedelta(days=days)
+        start = monday
+        while start.weekday() != weekday:
+            start += dt.timedelta(days=1)
+        return [start + dt.timedelta(weeks=i) for i in range(count)]
+
+    weekends = []
+    for fri in starts(4, refresh_deals.NUM_WEEKENDS):
+        sun = fri + dt.timedelta(days=refresh_deals.WEEKEND_NIGHTS)
+        weekends.append((fri.isoformat(), sun.isoformat(), refresh_deals.WEEKEND_NIGHTS))
+    weeks = []
+    for sat in starts(5, refresh_deals.NUM_WEEKS):
+        ret = sat + dt.timedelta(days=refresh_deals.WEEK_NIGHTS)
+        weeks.append((sat.isoformat(), ret.isoformat(), refresh_deals.WEEK_NIGHTS))
+    return weekends, weeks
+
+
+def _airports_from_deals(kept, today):
+    """kept maps a fare key to (checked_at, deal)."""
+    weekends, weeks = _scan_windows(today)
+    weekend_at = {item: index for index, item in enumerate(weekends)}
+    week_at = {item: index for index, item in enumerate(weeks)}
+    airports = {}
+    for code, name in (("ORK", "Cork"), ("DUB", "Dublin")):
+        airports[code] = {
+            "name": name,
+            "weekend_boards": [_board_shell(*item) for item in weekends],
+            "week_boards": [_board_shell(*item) for item in weeks],
+            "special_boards": [],
+        }
+    special = {}
+    latest = None
+    for checked, deal in kept.values():
+        latest = checked if latest is None or checked > latest else latest
+        origin = deal["origin_airport"]
+        slot_key = (deal["depart_date"], deal["return_date"], deal["nights"])
+        trip = deal["trip_type"]
+        if trip == "weekend" and slot_key in weekend_at:
+            airports[origin]["weekend_boards"][weekend_at[slot_key]]["deals"].append(deal)
+        elif trip == "week" and slot_key in week_at:
+            airports[origin]["week_boards"][week_at[slot_key]]["deals"].append(deal)
+        else:
+            board_key = (origin, deal["depart_date"], deal["return_date"], deal["nights"], trip)
+            special.setdefault(board_key, []).append(deal)
+    for airport in airports.values():
+        for slot in ("weekend_boards", "week_boards"):
+            for board in airport[slot]:
+                board["deals"].sort(key=lambda item: (item["price"], item["code"]))
+    for (origin, depart, ret, nights, trip), deals in sorted(special.items()):
+        deals.sort(key=lambda item: (item["price"], item["code"]))
+        board = _board_shell(depart, ret, nights)
+        board["trip_type"] = trip
+        board["deals"] = deals
+        airports[origin]["special_boards"].append(board)
+    return airports, latest
+
+
 def convert_rows(rows, now, allow_example=False):
     """rows is a list of (line_no, dict). Returns (payload, report)."""
     now = now.astimezone(dt.timezone.utc)
@@ -491,7 +621,7 @@ def convert_rows(rows, now, allow_example=False):
     today = now.astimezone(DUBLIN).date()
     kept = {}
     report = {
-        "stale": 0, "hidden_age": 0, "departed": 0, "duplicates": 0,
+        "stale": 0, "hidden_fresh": 0, "hidden_age": 0, "departed": 0, "duplicates": 0,
         "examples": len(examples), "excluded": len(excluded_notes),
         "excluded_messages": excluded_notes,
     }
@@ -500,11 +630,14 @@ def convert_rows(rows, now, allow_example=False):
         if out_day < today:
             report["departed"] += 1
             continue
+        # 7-day drop stays. STALE_HOURS is the single cutoff that hides a fare
+        # before that. Raise STALE_HOURS to match a longer check loop.
         if age > dt.timedelta(hours=HIDE_HOURS):
             report["hidden_age"] += 1
             continue
-        if deal["stale"]:
-            report["stale"] += 1
+        if age > dt.timedelta(hours=STALE_HOURS):
+            report["hidden_fresh"] += 1
+            continue
         key = (deal["origin_airport"], deal["code"], deal["depart_date"],
                deal["return_date"], deal["airlines"])
         previous = kept.get(key)
@@ -517,38 +650,19 @@ def convert_rows(rows, now, allow_example=False):
 
     if not kept:
         notes = ["no fares left after dropping departed and expired rows"]
+        if report["hidden_fresh"]:
+            notes.append(
+                f"{report['hidden_fresh']} fare(s) are older than {STALE_HOURS} hours "
+                "(STALE_HOURS) and are hidden"
+            )
+        if report["hidden_age"]:
+            notes.append(
+                f"{report['hidden_age']} fare(s) are older than {HIDE_HOURS} hours and were dropped"
+            )
         notes.extend(excluded_notes)
         raise ValidationError(notes)
 
-    boards = {}
-    latest = None
-    for checked, deal in kept.values():
-        latest = checked if latest is None or checked > latest else latest
-        origin = deal["origin_airport"]
-        trip = deal["trip_type"]
-        slot = "weekend_boards" if trip == "weekend" else "week_boards" if trip == "week" else "special_boards"
-        board_key = (origin, slot, deal["depart_date"], deal["return_date"], deal["nights"], trip)
-        bucket = boards.setdefault(board_key, [])
-        bucket.append(deal)
-
-    airports = {
-        "ORK": {"name": "Cork", "weekend_boards": [], "week_boards": [], "special_boards": []},
-        "DUB": {"name": "Dublin", "weekend_boards": [], "week_boards": [], "special_boards": []},
-    }
-    for (origin, slot, depart, ret, nights, trip), deals in sorted(boards.items()):
-        deals.sort(key=lambda item: (item["price"], item["code"]))
-        out_day = dt.date.fromisoformat(depart)
-        ret_day = dt.date.fromisoformat(ret)
-        board = {
-            "depart_date": depart,
-            "return_date": ret,
-            "nights": nights,
-            "label": f"{out_day.strftime('%a %d %b')} – {ret_day.strftime('%a %d %b')}",
-            "deals": deals,
-        }
-        if slot == "special_boards":
-            board["trip_type"] = trip
-        airports[origin][slot].append(board)
+    airports, latest = _airports_from_deals(kept, today)
 
     for code, airport in airports.items():
         stamps = [
@@ -568,6 +682,8 @@ def convert_rows(rows, now, allow_example=False):
         "fare_source": "manual",
         "fare_label": "from, no bags",
         "checked_timezone": "Europe/Dublin",
+        "stale_hours": STALE_HOURS,
+        "hide_hours": HIDE_HOURS,
         "airports": airports,
         "weekend_boards": ork["weekend_boards"],
         "week_boards": ork["week_boards"],
@@ -601,6 +717,7 @@ def supplement_deals(path=None, now=None):
         "excluded": [],
         "departed": [],
         "expired": [],
+        "hidden_fresh": [],
         "blank_screenshot": 0,
     }
     for line_no, row in read_csv(path):
@@ -634,6 +751,9 @@ def supplement_deals(path=None, now=None):
             continue
         if age > dt.timedelta(hours=HIDE_HOURS):
             report["expired"].append(line_no)
+            continue
+        if age > dt.timedelta(hours=STALE_HOURS):
+            report["hidden_fresh"].append(line_no)
             continue
         deals.append(deal)
     return deals, report
@@ -703,7 +823,8 @@ def publish_from_env():
     print(f"Wrote {written}")
     print(
         f"published={report['published']} stale={report['stale']} "
-        f"hidden_age={report['hidden_age']} departed={report['departed']} "
+        f"hidden_fresh={report['hidden_fresh']} hidden_age={report['hidden_age']} "
+        f"departed={report['departed']} "
         f"duplicates={report['duplicates']} excluded={report['excluded']}"
     )
     for message in report["excluded_messages"]:
@@ -735,7 +856,8 @@ def main(argv=None):
         return 1
     print(
         f"published={report['published']} stale={report['stale']} "
-        f"hidden_age={report['hidden_age']} departed={report['departed']} "
+        f"hidden_fresh={report['hidden_fresh']} hidden_age={report['hidden_age']} "
+        f"departed={report['departed']} "
         f"duplicates={report['duplicates']} examples={report['examples']} "
         f"excluded={report['excluded']}"
     )

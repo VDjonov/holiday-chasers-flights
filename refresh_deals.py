@@ -30,7 +30,10 @@ try:
 except Exception:
     pass
 
-import requests
+try:
+    import requests
+except ImportError:  # checked-fare publishes do not call FlightAPI
+    requests = None
 
 # ── Config ───────────────────────────────────────────────────────────────────
 FLIGHTAPI_KEY = os.environ.get("FLIGHTAPI_KEY", "").strip()
@@ -450,9 +453,12 @@ def snap_pair(origin, code, target_dep, kind):
 
 # ── FlightAPI.io — primary source ────────────────────────────────────────────
 def flightapi_cheapest(origin, dest_code, out_date, ret_date):
-    """Cheapest REAL return fare, per person (1 adult), EUR.
-    Returns deal dict or None. Sets FLIGHTAPI_DOWN on quota exhaustion."""
-    global FLIGHTAPI_DOWN
+    """Disabled. Checked fares are the only source. This never calls FlightAPI."""
+    raise RuntimeError(
+        "FlightAPI is disabled. Checked fares are the only source. "
+        "Publish data/manual_fares.csv with FARE_SOURCE=manual."
+    )
+    global FLIGHTAPI_DOWN  # pragma: no cover
     if FLIGHTAPI_DOWN or not FLIGHTAPI_KEY:
         return None
     url = (f"https://api.flightapi.io/roundtrip/{FLIGHTAPI_KEY}/{origin}/"
@@ -719,20 +725,23 @@ def build_board(origin, label, out_date, ret_date, nights, kind):
 
 
 def use_manual_fares():
-    """FARE_SOURCE=manual reads the scout CSV and does not call FlightAPI.
+    """Checked fares are the only source. FARE_SOURCE defaults to manual.
 
-    The scheduled workflow does not set this. Unset, or any other value, keeps
-    the paid FlightAPI path.
+    Any other value, including flightapi, still publishes the scout CSV.
+    The paid scan is not called.
     """
-    return os.environ.get("FARE_SOURCE", "flightapi").strip().lower() == "manual"
+    return True
 
 
 def main():
-    if use_manual_fares():
-        import manual_fares
+    import manual_fares
+    chosen = os.environ.get("FARE_SOURCE", "manual").strip().lower() or "manual"
+    if chosen != "manual":
+        print(f"FARE_SOURCE={chosen} is disabled. Publishing checked fares only. FlightAPI is not called.")
+    else:
         print("FARE_SOURCE=manual — reading the scout CSV. FlightAPI is not called.")
-        sys.exit(manual_fares.publish_from_env())
-    if not FLIGHTAPI_KEY:
+    sys.exit(manual_fares.publish_from_env())
+    if not FLIGHTAPI_KEY:  # pragma: no cover
         print("ERROR: FLIGHTAPI_KEY secret not set.")
         sys.exit(1)
     print("Holiday Chasers scanner — FlightAPI edition")

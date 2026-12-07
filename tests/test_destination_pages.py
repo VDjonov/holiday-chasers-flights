@@ -123,7 +123,7 @@ class DestinationPageTests(unittest.TestCase):
             self.assertIn("<h2>Airport to the city</h2>", html)
             if not rows:
                 if self.cache.get("fare_source") == "manual":
-                    self.assertIn("No hand-checked fare yet", html)
+                    self.assertIn(f"No checked fare for {generate_pages.CITIES[code][1]} right now", html)
                 else:
                     self.assertIn("No fare in the current scan", html)
                 self.assertNotRegex(html, r"€\d")

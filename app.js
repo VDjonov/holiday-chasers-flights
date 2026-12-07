@@ -642,6 +642,11 @@ const AIRLINE_URLS = {
     else p.set("isReturn", "false");
     return `https://www.ryanair.com/ie/en/trip/flights/select?${p}`;
   },
+  klm: (origin, dest, dep, ret, adults, children) => {
+    const conn = `${origin}:A:${dep}>${dest}:A:${ret || dep}`;
+    const pax = `${Math.max(1, adults || 1)}:0:${children || 0}:0`;
+    return `https://www.klm.com/search/offers?connections=${encodeURIComponent(conn)}&pax=${encodeURIComponent(pax)}&cabinClass=ECONOMY`;
+  },
   // Aer Lingus — return flight search with pre-filled route and dates
   "aer lingus": (origin, dest, dep, ret, adults, children) => {
     const p = new URLSearchParams({
@@ -744,7 +749,7 @@ function flightBtnLabel(airlinesStr, fallback="Search flights") {
   if (!primary) return fallback;
   const lower = primary.toLowerCase();
   // Airlines with reliable direct deeplinks get "Book on [airline]"
-  if (lower === "ryanair" || lower === "aer lingus") return `✈ Book on ${primary}`;
+  if (lower === "ryanair" || lower === "aer lingus" || lower === "klm") return `✈ Book on ${primary}`;
   // Others go via our partner Aviasales — honest label
   return `✈ Search on Aviasales`;
 }
@@ -996,10 +1001,12 @@ function outboundClickParams(a) {
   try { url = new URL(href, "https://holidaychasers.ie"); }
   catch (e) { return null; }
   const host = url.hostname.toLowerCase();
-  const domain = host === "ryanair.com" || host === "www.ryanair.com" ? "ryanair.com"
-    : host === "aerlingus.com" || host === "www.aerlingus.com" ? "aerlingus.com"
-    : host === "aviasales.com" || host === "www.aviasales.com" ? "aviasales.com"
-    : "";
+  const bare = host.replace(/^www\./, "");
+  const domain = bare === "ryanair.com" || bare === "aerlingus.com" || bare === "klm.com"
+      || bare === "easyjet.com" || bare === "transavia.com" || bare === "lufthansa.com"
+      || bare === "airfrance.com" || bare === "vueling.com" || bare === "iberia.com"
+      || bare === "aviasales.com"
+    ? bare : "";
   if (!domain) return null;
   const attr = (name) => {
     const value = a.getAttribute && a.getAttribute(name);
@@ -1012,6 +1019,8 @@ function outboundClickParams(a) {
     airline = airline || "Ryanair";
     out = isoDay(url.searchParams.get("dateOut"));
     ret = isoDay(url.searchParams.get("dateIn"));
+  } else if (domain === "klm.com") {
+    airline = airline || "KLM";
   } else if (domain === "aerlingus.com") {
     destination = url.searchParams.get("destinationAirportCode_0") || "";
     from = url.searchParams.get("sourceAirportCode_0") || "";
@@ -1071,11 +1080,13 @@ async function loadDeals() {
     const r = await fetch(DEALS_JSON);
     if (r.ok) {
       cachedDeals = await r.json();
-      // Boards promise DIRECT flights — drop any connection fares the scanner
-      // may have stored (legacy data; the scanner itself is direct-only now).
+      // Checked fares only. Drop a FlightAPI row, a connection, or a check
+      // older than STALE_HOURS (and the 7-day drop).
       for (const ap of Object.values(cachedDeals.airports || {})) {
-        for (const list of [ap.weekend_boards, ap.week_boards]) {
-          (list || []).forEach(b => { b.deals = (b.deals || []).filter(x => x.stops === 0); });
+        for (const list of [ap.weekend_boards, ap.week_boards, ap.special_boards]) {
+          (list || []).forEach(b => {
+            b.deals = (b.deals || []).filter(x => x.stops === 0 && fareStillCurrent(x));
+          });
         }
       }
       applyBestBoardDefaults();     // default to the best-priced week/weekend
@@ -1159,8 +1170,10 @@ function checkedHost(deal) {
   try {
     const url = new URL(deal.source_url);
     if (url.protocol !== "https:") return "";
-    const host = url.hostname.replace(/^www\./i, "");
-    if (host === "ryanair.com" || host === "aerlingus.com") return host;
+    const host = url.hostname.replace(/^www\./i, "").toLowerCase();
+    const blocked = ["skyscanner.ie", "skyscanner.com", "kayak.com", "google.com", "expedia.ie", "aviasales.com", "momondo.com"];
+    if (!host || blocked.some(item => host === item || host.endsWith("." + item))) return "";
+    return host;
   } catch (e) { /* unusable URL */ }
   return "";
 }
@@ -1183,13 +1196,51 @@ function dublinStamp(then) {
   }).format(then);
 }
 
+function dublinCheckedStamp(then) {
+  const parts = new Intl.DateTimeFormat("en-IE", {
+    timeZone: "Europe/Dublin",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(then);
+  const get = (type) => (parts.find(part => part.type === type) || {}).value || "";
+  const hour = get("hour").padStart(2, "0");
+  const minute = get("minute").padStart(2, "0");
+  return `${get("weekday")} ${get("day")} ${get("month")}, ${hour}:${minute}`;
+}
+
+function freshnessLimits() {
+  // Published from manual_fares.STALE_HOURS and HIDE_HOURS. The fallbacks
+  // match those defaults when an older cache has no fields.
+  const stale = Number(cachedDeals && cachedDeals.stale_hours);
+  const hide = Number(cachedDeals && cachedDeals.hide_hours);
+  return {
+    staleHours: Number.isFinite(stale) && stale > 0 ? stale : 48,
+    hideHours: Number.isFinite(hide) && hide > 0 ? hide : 168,
+  };
+}
+
+function fareStillCurrent(deal) {
+  if (!deal || !deal.checked_at) return false;
+  if (deal.source === "flightapi" || deal.source === "serpapi") return false;
+  const then = Date.parse(deal.checked_at);
+  if (Number.isNaN(then)) return false;
+  const age = Date.now() - then;
+  const limits = freshnessLimits();
+  if (age > limits.hideHours * 3600000) return false;
+  if (age > limits.staleHours * 3600000) return false;
+  return true;
+}
+
 function fareCheckedLabel(deal) {
   if (!deal || !deal.checked_at) return "";
   const then = new Date(deal.checked_at);
   if (Number.isNaN(then.getTime())) return "";
   const host = checkedHost(deal) || "the airline site";
-  const stale = deal.stale ? " · fare may have changed" : "";
-  return `Checked on ${host} ${relativeChecked(then)} (${dublinStamp(then)} Dublin)${stale}`;
+  return `Checked ${dublinCheckedStamp(then)} on ${host}`;
 }
 
 function fareCheckedHtml(deal) {
@@ -1213,16 +1264,6 @@ function manualBoard() {
 
 function applyManualSubtitle() {
   if (!cachedDeals || !cachedDeals.fare_label) return;
-  if (manualBoard()) {
-    const trust = document.querySelector(".trust-line");
-    if (trust) {
-      trust.textContent = "Fares on this board were read on the airline site, from Cork and Dublin, with no bag. A price can move before you book.";
-    }
-    const signup = document.querySelector(".signup-copy p");
-    if (signup) {
-      signup.textContent = "The deals on this page come from fares checked on the airline site. They are not an automatic scan.";
-    }
-  }
   const el = document.getElementById("boardSubtitle");
   if (!el) return;
   const marker = " · " + cachedDeals.fare_label;
@@ -1263,7 +1304,7 @@ function renderDeals() {
 
   if (!board || !board.deals) {
     empty.style.display = "block";
-    empty.textContent = manualBoard() ? "No hand-checked fare yet." : "No deals available for this trip type.";
+    empty.textContent = manualBoard() ? "No checked fare right now." : "No deals available for this trip type.";
     grid.innerHTML = ""; return;
   }
 
@@ -1358,7 +1399,7 @@ function renderDeals() {
       ? (manualBoard()
         ? `No hand-checked fare under €${budgetMax} per person. Try a higher budget.`
         : `No deals under €${budgetMax} per person. Try a higher budget.`)
-      : (manualBoard() ? "No hand-checked fare yet." : "No deals available.");
+      : (manualBoard() ? "No checked fare right now." : "No deals available.");
     grid.innerHTML = ""; return;
   }
   empty.style.display = "none";
@@ -1430,7 +1471,7 @@ function renderDeals() {
       </button>
       ${destPageLink(d.code, d.city)}
       <div class="deal-actions">
-        <a class="deal-book primary" href="${flightUrl(d.airlines, flightOrigin, d.code, d.depart_date || dep, d.return_date || ret, selAdults, selChildren)}"${tripAttrs(flightOrigin, d.code, d.airlines, d.depart_date || dep, d.return_date || ret)} target="_blank" rel="noopener noreferrer">${flightBtnLabel(d.airlines)}</a>
+        <a class="deal-book primary" href="${d.source_url && checkedHost(d) ? d.source_url : flightUrl(d.airlines, flightOrigin, d.code, d.depart_date || dep, d.return_date || ret, selAdults, selChildren)}"${tripAttrs(flightOrigin, d.code, d.airlines, d.depart_date || dep, d.return_date || ret)} target="_blank" rel="noopener noreferrer">${flightBtnLabel(d.airlines)}</a>
         <a class="deal-book secondary" href="${carUrl(d.city, d.depart_date || dep, d.return_date || ret)}" target="_blank" rel="noopener">🚗 ${BRAND.discovercars}</a>
       </div>
       <div class="deal-stays">
@@ -1595,25 +1636,20 @@ function guidePickBoard(i){
 }
 
 // Live flights inside the guide.
+function airlineSearchHtml(origin, code, dep, ret, airline) {
+  const primary = (airline || "Ryanair").split(/[,/]/)[0].trim() || "Ryanair";
+  const href = flightUrl(primary, origin, code, dep, ret, selAdults, selChildren);
+  return `<a class="deal-book primary" href="${href}"${tripAttrs(origin, code, primary, dep, ret)} target="_blank" rel="noopener noreferrer">Check prices for your dates on the airline's site</a>
+    <div style="font-size:12px;color:var(--muted);margin-top:8px">This opens the airline's own website. We haven't checked these dates.</div>`;
+}
+
 function guideLiveInit(d, dep, ret, hasPrice){
   const box = document.getElementById("dtLive");
   if (!box) return;
   const origin = d.origin_airport || "ORK";
-  if (!backendOnline) {
-    const avia = aviasalesUrl(origin, d.code, dep, ret);
-    box.innerHTML = `<a class="deal-book primary" href="${avia}"${tripAttrs(origin, d.code, "", dep, ret)} target="_blank" rel="noopener noreferrer sponsored">🔎 Search live prices on Aviasales →</a>`;
-    return;
-  }
-  if (window._gAutoSearch) {
-    window._gAutoSearch = false;   // consumed — set by "Update trip"
-    guideGrids();
-    return;
-  }
-  // Never search without an explicit action — the visitor picks dates first.
-  box.innerHTML = `<div style="font-size:14px;color:var(--muted);margin-bottom:10px">👆 ${hasPrice ? "Happy with the scanned fare above, or want to compare nearby days?" : "Set your dates above, then search live prices."}</div>
-    <button class="deal-book primary" style="border:none;cursor:pointer"
-        onclick="guideGrids()">🔎 Search flights for these dates</button>
-    <div style="font-size:12px;color:var(--muted);margin-top:8px">Compares ±3 days around your dates, per person.</div>`;
+  const code = (d.code || "").split(",")[0];
+  window._gAutoSearch = false;
+  box.innerHTML = airlineSearchHtml(origin, code, dep, ret, d.airlines);
 }
 
 async function guideGrids(){
@@ -1622,110 +1658,7 @@ async function guideGrids(){
   if (!g || !box) return;
   const origin = g.d.origin_airport || "ORK";
   const code = (g.d.code || "").split(",")[0];
-  const dates = (centre) => {
-    const out = [];
-    for (let o = -3; o <= 3; o++) {
-      const dt = new Date(centre + "T12:00:00"); dt.setDate(dt.getDate() + o);
-      const iso = dt.toISOString().slice(0,10);
-      if (iso > new Date().toISOString().slice(0,10)) out.push(iso);
-    }
-    return out;
-  };
-  const outDates = dates(g.dep), retDates = dates(g.ret).filter(x => x > g.dep);
-  box.innerHTML = `<div id="gProg" style="font-size:13px;color:var(--muted);margin-bottom:10px">⏳ Checking real prices for every date — takes about 30-40 seconds… <span id="gProgN">0</span>/${outDates.length + retDates.length} done</div>
-    <div style="display:flex;gap:12px;align-items:flex-start">
-      <div style="flex:1;min-width:0">
-        <div style="font-weight:700;font-size:13px;margin:6px 0">🛫 Out — ${origin === "ORK" ? "Cork" : "Dublin"} → ${g.d.city.split(" ")[0]}</div>
-        <div id="gOutGrid" style="display:flex;flex-direction:column;gap:6px"></div>
-      </div>
-      <div style="flex:1;min-width:0">
-        <div style="font-weight:700;font-size:13px;margin:6px 0">🛬 Return — ${g.d.city.split(" ")[0]} → ${origin === "ORK" ? "Cork" : "Dublin"}</div>
-        <div id="gRetGrid" style="display:flex;flex-direction:column;gap:6px"></div>
-      </div>
-    </div>
-    <div id="gPick" style="margin-top:14px"></div>`;
-  window._gPrices = { out: {}, ret: {} };
-  window._gDone = false;
-  window._gSel = { out: null, ret: null };            // stale picks reference old prices
-  const gen = window._gGen = (window._gGen || 0) + 1;  // newer search invalidates this one
-  let done = 0;
-  const bump = () => { const el = document.getElementById("gProgN"); if (el) el.textContent = ++done; };
-  const fetchOne = async (from, to, date, bucket) => {
-    const body = JSON.stringify({ dest_code: to, outbound_date: date, return_date: null,
-                                   // Always explicit — never rely on the Worker's default
-                                   // origin (which is hardcoded to Cork and silently broke
-                                   // every Dublin-origin outbound search).
-                                   departure_override: from });
-    try {
-      let r = await fetch(BACKEND_URL + "/api/search/direct", {
-        method: "POST", headers: {"Content-Type": "application/json"}, body,
-        signal: AbortSignal.timeout(60000)
-      });
-      // FlightAPI's Lite plan allows only 5 concurrent connections total —
-      // easy to exceed if the scheduled scanner runs at the same time, or if
-      // several browser tabs/destinations are open at once. A 429 here is
-      // usually transient, so one short backoff-and-retry clears most cases
-      // instead of leaving that date silently blank.
-      if (r.status === 429 && gen === window._gGen) {
-        await new Promise(res => setTimeout(res, 1500 + Math.random() * 1000));
-        r = await fetch(BACKEND_URL + "/api/search/direct", {
-          method: "POST", headers: {"Content-Type": "application/json"}, body,
-          signal: AbortSignal.timeout(60000)
-        });
-      }
-      if (gen !== window._gGen) return;   // a newer search took over — discard
-      if (r.ok) {
-        const f = await r.json();
-        // Direct fares ONLY — each leg must be bookable on the shown airline.
-        // Connections belong to "Anywhere in Europe" via Aviasales, not here.
-        if (f && f.price && f.stops === 0) window._gPrices[bucket][date] = f;
-      }
-    } catch(e) {}
-    if (gen !== window._gGen) return;
-    bump();
-    guideRenderGrid(bucket);
-  };
-  // outbound: origin → dest; return: dest → origin (departure_override).
-  // 2 requests in parallel — FlightAPI's Lite plan caps concurrent connections
-  // at 5 total, and that budget is shared with the scheduled scanner and any
-  // other tabs/destinations open at once, so we stay well under it here.
-  const jobs = [
-    ...outDates.map(dt => ({ from: origin, to: code, dt, bucket: "out" })),
-    ...retDates.map(dt => ({ from: code, to: origin, dt, bucket: "ret" })),
-  ];
-  const workers = Array.from({ length: 2 }, async () => {
-    while (jobs.length) {
-      if (gen !== window._gGen) return;
-      const j = jobs.shift();
-      await fetchOne(j.from, j.to, j.dt, j.bucket);
-    }
-  });
-  await Promise.all(workers);
-  if (gen !== window._gGen) return;
-  window._gDone = true;
-  guideRenderGrid("out"); guideRenderGrid("ret");
-
-  // Pre-pick the cheapest sensible combo so the booking bar is ready to go —
-  // the visitor can tap any other date to change either leg.
-  const outEntries = Object.entries(window._gPrices.out);
-  if (outEntries.length && !window._gSel.out) {
-    const bestOut = outEntries.sort((a,b) => a[1].price - b[1].price)[0][0];
-    const retEntries = Object.entries(window._gPrices.ret).filter(([d]) => d > bestOut);
-    if (retEntries.length) {
-      const bestRet = retEntries.sort((a,b) => a[1].price - b[1].price)[0][0];
-      guideSelect("out", bestOut);
-      guideSelect("ret", bestRet);
-      const pk = document.getElementById("gPick");
-      if (pk) pk.insertAdjacentHTML("afterbegin",
-        `<div style="font-size:12px;color:var(--muted);margin-bottom:8px">✨ We pre-picked the cheapest combination — tap any other date above to change it.</div>`);
-    }
-  }
-  const prog = document.getElementById("gProg");
-  if (prog) prog.textContent = "Prices are per person · tap a departure and a return to build your booking.";
-  if (!Object.keys(window._gPrices.out).length && !Object.keys(window._gPrices.ret).length) {
-    box.innerHTML = `<p style="font-size:14px;color:var(--muted)">No live fares found around these dates.</p>
-      <a class="deal-book primary" href="${aviasalesUrl(origin, code, g.dep, g.ret)}"${tripAttrs(origin, code, "", g.dep, g.ret)} target="_blank" rel="noopener noreferrer sponsored">🔎 Try Aviasales for these dates →</a>`;
-  }
+  box.innerHTML = airlineSearchHtml(origin, code, g.dep, g.ret, g.d.airlines);
 }
 
 function guideRenderGrid(bucket){
@@ -2508,152 +2441,23 @@ function renderDateGrid(prices, type) {
 }
 
 async function searchDirectWindow() {
-  if (!backendOnline) return;
-  const dest    = document.getElementById("directDest").value;
-  const centre  = document.getElementById("directDate").value;
-  const nights  = parseInt(document.getElementById("directNights").value) || 7;
-  const box     = document.getElementById("directResults");
-  const prog    = document.getElementById("directProgress");
-  const progBar = document.getElementById("directProgressBar");
-  const progTxt = document.getElementById("directProgressText");
-  const progCnt = document.getElementById("directProgressCount");
-  const destName = document.getElementById("directDest").selectedOptions[0]?.textContent?.split("—")[0]?.trim() || dest;
-
-  const today = new Date().toISOString().split("T")[0];
-  const outDates = [], retDates = [];
-  for (let i = -5; i <= 5; i++) {
-    const d = addDays(centre, i);
-    if (d >= today) outDates.push(d);
-    const r = addDays(addDays(centre, nights), i);
-    if (r > centre) retDates.push(r);
-  }
-
-  // Reset state
-  selectedOut = null; selectedRet = null;
-  outboundPrices = {}; returnPrices = {};
-
-  // Show skeleton UI
-  box.innerHTML = `
-    <div id="combinedTotal" style="margin-bottom:16px">
-      <div style="text-align:center;padding:16px;color:var(--gray);font-size:13px;border:1px dashed var(--border);border-radius:10px">
-        👆 Select an outbound and return date to see the combined total</div>
-    </div>
-    <div style="font-weight:700;font-size:15px;margin-bottom:8px">✈️ Outbound: Cork → ${destName}</div>
-    <div style="font-size:12px;color:var(--gray);margin-bottom:10px">Pick your departure date (±5 days around ${fmtDateShort(centre)})</div>
-    <div id="outGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-bottom:24px">
-      <div style="color:var(--gray);font-size:13px">Searching outbound dates...</div>
-    </div>
-    <div style="font-weight:700;font-size:15px;margin-bottom:8px">🔄 Return: ${destName} → Cork</div>
-    <div style="font-size:12px;color:var(--gray);margin-bottom:10px">Pick your return date (±5 days around ${fmtDateShort(addDays(centre,nights))})</div>
-    <div id="retGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px">
-      <div style="color:var(--gray);font-size:13px">Searching return dates...</div>
-    </div>`;
-
-  prog.style.display = "block";
-  document.getElementById("directSearch").disabled = true;
-
-  const total = outDates.length + retDates.length;
-  let done = 0;
-  let consecutiveFails = 0;
-  let quotaHit = false;
-
-  // Helper: fetch one date with a timeout so it can't hang forever
-  async function searchOne(body){
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 15000);  // 15s per request
-    try {
-      const r = await fetch(BACKEND_URL + "/api/search/direct", {
-        method:"POST", headers:BACKEND_HEADERS, body: JSON.stringify(body), signal: ctrl.signal
-      });
-      clearTimeout(t);
-      if (r.status === 502) { quotaHit = true; return null; }  // keys exhausted on backend
-      return await r.json();
-    } catch(e) { clearTimeout(t); return null; }
-  }
-
-  function bailIfStuck(){
-    // If many calls in a row fail (offline / all keys exhausted), stop and explain
-    if (quotaHit || consecutiveFails >= 4) {
-      prog.style.display = "none";
-      document.getElementById("directSearch").disabled = false;
-      const msg = quotaHit
-        ? "Live search is temporarily out of quota — the daily search limit was reached. Please try again later."
-        : "Live search isn't responding — your backend may be offline. The Deal Board above always works without it.";
-      const box = document.getElementById("directResults") || progTxt.parentElement;
-      box.innerHTML = `<div style="text-align:center;padding:30px;color:var(--muted);font-size:14px">⚠️ ${msg}</div>`;
-      return true;
-    }
-    return false;
-  }
-
-  // Search outbound dates
-  for (const date of outDates) {
-    progTxt.textContent = `Outbound ${fmtDateShort(date)}…`;
-    progCnt.textContent = `${++done}/${total}`;
-    progBar.style.width = `${Math.round((done/total)*100)}%`;
-    const data = await searchOne({dest_code:dest, outbound_date:date, return_date:null});
-    if (data && data.price) { outboundPrices[date] = data; renderDateGrid(outboundPrices, "out"); consecutiveFails = 0; }
-    else { consecutiveFails++; }
-    if (bailIfStuck()) return;
-    await new Promise(r => setTimeout(r, 250));
-  }
-
-  // Search return dates (reverse direction: dest → ORK)
-  for (const date of retDates) {
-    progTxt.textContent = `Return ${fmtDateShort(date)}…`;
-    progCnt.textContent = `${++done}/${total}`;
-    progBar.style.width = `${Math.round((done/total)*100)}%`;
-    const data = await searchOne({dest_code:dest, outbound_date:addDays(date,-nights), return_date:date});
-    if (data && data.price) {
-      returnPrices[date] = { price: data.price, airlines: data.airlines, arrival_airport: "ORK" };
-      renderDateGrid(returnPrices, "ret"); consecutiveFails = 0;
-    } else { consecutiveFails++; }
-    if (bailIfStuck()) return;
-    await new Promise(r => setTimeout(r, 250));
-  }
-
-  prog.style.display = "none";
-  document.getElementById("directSearch").disabled = false;
-  updateCombinedTotal();
+  const destEl = document.getElementById("directDest");
+  const dateEl = document.getElementById("directDate");
+  const nightsEl = document.getElementById("directNights");
+  const box = document.getElementById("directResults");
+  if (!destEl || !dateEl || !box) return;
+  const dest = destEl.value;
+  const centre = dateEl.value;
+  const nights = nightsEl ? (parseInt(nightsEl.value, 10) || 7) : 7;
+  const ret = addDays(centre, nights);
+  const meta = (typeof DIRECT !== "undefined" && DIRECT.find(d => (d.code || "").split(",")[0] === dest)) || null;
+  box.innerHTML = airlineSearchHtml("ORK", dest, centre, ret, meta && meta.airlines);
 }
 
-// ── Live search: Europe (all options) ────────────────────────────────────────
 async function searchEurope() {
-  // Guide-first design: the planner (with live flights inside) handles all cases.
-  searchEuropeFromCache(); return;
-  const dest = document.getElementById("europeCity").value;
-  const out = document.getElementById("europeDate").value;
-  const ret = document.getElementById("europeReturn").value;
-  const city = document.getElementById("europeCity").selectedOptions[0]?.textContent || dest;
-  const box = document.getElementById("europeResults");
-  box.innerHTML = '<div class="loading"><div class="spinner"></div><br>Searching all routes…</div>';
-
-  try {
-    const r = await fetch(BACKEND_URL + "/api/search/all", {
-      method:"POST", headers:BACKEND_HEADERS,
-      body: JSON.stringify({dest_code:dest, outbound_date:out, return_date:ret||null})
-    });
-    const data = await r.json();
-    if (!data.length) { box.innerHTML = '<p style="color:var(--coral)">No routes found. Try a different date.</p>'; return; }
-    const minP = Math.min(...data.map(d=>d.price));
-    box.innerHTML = `
-      <table class="results-table">
-        <thead><tr><th>Price</th><th>Stops</th><th>Total time</th><th>Airlines</th><th>Route</th><th>Dep</th><th>Arr</th><th></th></tr></thead>
-        <tbody>${data.map(d => `
-          <tr class="${d.price===minP?'cheapest-row':''}">
-            <td class="price-cell">€${d.price}</td>
-            <td><span class="tag ${d.stops===0?'tag-direct-pill':'tag-stops'}">${d.stops===0?'Direct':d.stops+' stop(s)'}</span></td>
-            <td>${d.total_time}</td>
-            <td>${d.airlines}</td>
-            <td style="font-size:11px;color:var(--gray)">${d.via}</td>
-            <td>${d.departure}</td>
-            <td>${d.arrival}</td>
-            <td><a class="deal-book secondary" style="padding:6px 12px;font-size:12px" href="${flightUrl(data.airlines||'', d.arrival_airport||dest, 'ORK', out, ret||'', 1, 0)}" target="_blank" rel="noopener noreferrer">Book</a></td>
-          </tr>`).join("")}</tbody>
-      </table>
-      <p style="margin-top:12px;font-size:12px;color:var(--gray)">Prices are ${ret?'full return':'one-way'}. Confirmed at booking.</p>`;
-  } catch(e) { box.innerHTML = `<p style="color:var(--coral)">Search failed: ${e.message}</p>`; }
+  searchEuropeFromCache();
 }
+
 
 // ── Backend URL config (stored in localStorage) ──────────────────────────────
 function setBackendUrl() {
