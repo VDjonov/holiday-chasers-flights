@@ -529,6 +529,25 @@ class ManualFareTests(unittest.TestCase):
         ]
         self.assertEqual(codes, ["AGP"])
 
+    def test_klm_irish_site_is_the_airlines_own_site(self):
+        payload, report = self.convert([{
+            "origin": "DUB",
+            "destination": "AMS",
+            "airline": "KLM",
+            "out_flight": "KL1134",
+            "ret_flight": "KL1135",
+            "source_url": "https://www.klm.ie/search/flights/1",
+            "screenshot_ref": "checks/2026-11-13/klm-ie.png",
+        }])
+        self.assertEqual(report["published"], 1)
+        airlines = {
+            deal["airlines"]
+            for slot in ("weekend_boards", "week_boards", "special_boards")
+            for board in payload["airports"]["DUB"][slot]
+            for deal in board["deals"]
+        }
+        self.assertEqual(airlines, {"KLM"})
+
     def test_merge_is_idempotent_as_the_file_grows(self):
         klm = dict(BASE)
         klm.update({

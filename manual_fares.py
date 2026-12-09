@@ -131,7 +131,7 @@ HIDE_HOURS = int(os.environ.get("MANUAL_FARE_HIDE_HOURS", "168"))
 AIRLINES = {
     "ryanair": ("Ryanair", ("ryanair.com", "www.ryanair.com")),
     "aer lingus": ("Aer Lingus", ("aerlingus.com", "www.aerlingus.com")),
-    "klm": ("KLM", ("klm.com", "www.klm.com")),
+    "klm": ("KLM", ("klm.com", "www.klm.com", "klm.ie", "www.klm.ie")),
     "easyjet": ("easyJet", ("easyjet.com", "www.easyjet.com")),
     "transavia": ("Transavia", ("transavia.com", "www.transavia.com")),
     "lufthansa": ("Lufthansa", ("lufthansa.com", "www.lufthansa.com")),
