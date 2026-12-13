@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-10",
-  "fares_scanned": "2026-12-10",
+  "generated": "2026-12-13",
+  "fares_scanned": "2026-12-13",
   "designs": {
     "classic": "Classic navy",
     "ivory": "Ivory",
@@ -11,7 +11,7 @@
       "id": "hero_ork",
       "type": "hero",
       "airport": "ORK",
-      "caption": "✈️ Return flights from Cork to Birmingham from €31 per person, Sat 16 – Sat 23 Jan. The price is for the flight. Direct flights, per-person fares. Plan the rest on holidaychasers.ie: holidaychasers.ie/?dest=BHX&from=ORK&out=2027-01-16&ret=2027-01-23&utm_source=facebook&utm_medium=social (Photo: Wikimedia Commons)",
+      "caption": "✈️ Return flights from Cork to Birmingham from €30 per person, Sat 16 – Sat 23 Jan. The price is for the flight. Book with the airline in a couple of clicks. Plan the rest on holidaychasers.ie: holidaychasers.ie/?dest=BHX&from=ORK&out=2027-01-16&ret=2027-01-23&utm_source=facebook&utm_medium=social (Photo: Wikimedia Commons)",
       "link": "holidaychasers.ie/?dest=BHX&from=ORK&out=2027-01-16&ret=2027-01-23&utm_source=facebook&utm_medium=social",
       "poster": "social/out/hero_ork_classic.png",
       "story": "social/out/hero_ork_classic_story.png",
@@ -19,20 +19,20 @@
         "classic": {
           "feed": "social/out/hero_ork_classic.png",
           "story": "social/out/hero_ork_classic_story.png",
-          "card": "social/card/ork-bhx-20270116-20270123-31-classic.jpg",
-          "share": "https://holidaychasers.ie/social/p/ork-bhx-20270116-20270123-31-classic.html"
+          "card": "social/card/ork-bhx-20270116-20270123-30-classic.jpg",
+          "share": "https://holidaychasers.ie/social/p/ork-bhx-20270116-20270123-30-classic.html"
         },
         "ivory": {
           "feed": "social/out/hero_ork_ivory.png",
           "story": "social/out/hero_ork_ivory_story.png",
-          "card": "social/card/ork-bhx-20270116-20270123-31-ivory.jpg",
-          "share": "https://holidaychasers.ie/social/p/ork-bhx-20270116-20270123-31-ivory.html"
+          "card": "social/card/ork-bhx-20270116-20270123-30-ivory.jpg",
+          "share": "https://holidaychasers.ie/social/p/ork-bhx-20270116-20270123-30-ivory.html"
         },
         "bright": {
           "feed": "social/out/hero_ork_bright.png",
           "story": "social/out/hero_ork_bright_story.png",
-          "card": "social/card/ork-bhx-20270116-20270123-31-bright.jpg",
-          "share": "https://holidaychasers.ie/social/p/ork-bhx-20270116-20270123-31-bright.html"
+          "card": "social/card/ork-bhx-20270116-20270123-30-bright.jpg",
+          "share": "https://holidaychasers.ie/social/p/ork-bhx-20270116-20270123-30-bright.html"
         }
       },
       "deals": [
@@ -41,7 +41,7 @@
           "kind": "week",
           "code": "BHX",
           "city": "Birmingham",
-          "price": 31,
+          "price": 30,
           "dep": "2027-01-16",
           "ret": "2027-01-23",
           "stops": 0,
@@ -54,7 +54,7 @@
       "id": "hero_dub",
       "type": "hero",
       "airport": "DUB",
-      "caption": "✈️ Return flights from Dublin to Milan from €42 per person, Sat 16 – Sat 23 Jan. The price is for the flight. Direct flights, per-person fares. Plan the rest on holidaychasers.ie: holidaychasers.ie/?dest=BGY&from=DUB&out=2027-01-16&ret=2027-01-23&utm_source=facebook&utm_medium=social (Photo: Wikimedia Commons)",
+      "caption": "✈️ Return flights from Dublin to Milan from €42 per person, Sat 16 – Sat 23 Jan. The price is for the flight. Book with the airline in a couple of clicks. Plan the rest on holidaychasers.ie: holidaychasers.ie/?dest=BGY&from=DUB&out=2027-01-16&ret=2027-01-23&utm_source=facebook&utm_medium=social (Photo: Wikimedia Commons)",
       "link": "holidaychasers.ie/?dest=BGY&from=DUB&out=2027-01-16&ret=2027-01-23&utm_source=facebook&utm_medium=social",
       "poster": "social/out/hero_dub_classic.png",
       "story": "social/out/hero_dub_classic_story.png",
@@ -97,55 +97,55 @@
       "id": "sun_ork",
       "type": "cards",
       "airport": "ORK",
-      "caption": "✈️ Winter sun, return flights from Cork: Faro from €36 per person, Fri 15 – Fri 22 Jan. Or Las Palmas from €54 (Sun 10 – Sun 17 Jan). Prices are for the flights. Fares change, so check the live deal and plan the rest: holidaychasers.ie/?dest=FAO&from=ORK&out=2027-01-15&ret=2027-01-22&utm_source=facebook&utm_medium=social (Photos: Wikimedia Commons)",
-      "link": "holidaychasers.ie/?dest=FAO&from=ORK&out=2027-01-15&ret=2027-01-22&utm_source=facebook&utm_medium=social",
+      "caption": "✈️ Winter sun, return flights from Cork: Faro from €32 per person, Fri 5 – Sun 7 Feb. Or Fuerteventura from €56 (Sun 17 – Sun 24 Jan). Prices are for the flights. Fares change, so check the live deal and plan the rest: holidaychasers.ie/?dest=FAO&from=ORK&out=2027-02-05&ret=2027-02-07&utm_source=facebook&utm_medium=social (Photos: Wikimedia Commons)",
+      "link": "holidaychasers.ie/?dest=FAO&from=ORK&out=2027-02-05&ret=2027-02-07&utm_source=facebook&utm_medium=social",
       "poster": "social/out/sun_ork_classic.png",
       "story": "social/out/sun_ork_classic_story.png",
       "posters": {
         "classic": {
           "feed": "social/out/sun_ork_classic.png",
           "story": "social/out/sun_ork_classic_story.png",
-          "card": "social/card/ork-fao-20270115-20270122-36-ork-lpa-20270110-20270117-54-classic.jpg",
-          "share": "https://holidaychasers.ie/social/p/ork-fao-20270115-20270122-36-ork-lpa-20270110-20270117-54-classic.html"
+          "card": "social/card/ork-fao-20270205-20270207-32-ork-fue-20270117-20270124-56-classic.jpg",
+          "share": "https://holidaychasers.ie/social/p/ork-fao-20270205-20270207-32-ork-fue-20270117-20270124-56-classic.html"
         },
         "ivory": {
           "feed": "social/out/sun_ork_ivory.png",
           "story": "social/out/sun_ork_ivory_story.png",
-          "card": "social/card/ork-fao-20270115-20270122-36-ork-lpa-20270110-20270117-54-ivory.jpg",
-          "share": "https://holidaychasers.ie/social/p/ork-fao-20270115-20270122-36-ork-lpa-20270110-20270117-54-ivory.html"
+          "card": "social/card/ork-fao-20270205-20270207-32-ork-fue-20270117-20270124-56-ivory.jpg",
+          "share": "https://holidaychasers.ie/social/p/ork-fao-20270205-20270207-32-ork-fue-20270117-20270124-56-ivory.html"
         },
         "bright": {
           "feed": "social/out/sun_ork_bright.png",
           "story": "social/out/sun_ork_bright_story.png",
-          "card": "social/card/ork-fao-20270115-20270122-36-ork-lpa-20270110-20270117-54-bright.jpg",
-          "share": "https://holidaychasers.ie/social/p/ork-fao-20270115-20270122-36-ork-lpa-20270110-20270117-54-bright.html"
+          "card": "social/card/ork-fao-20270205-20270207-32-ork-fue-20270117-20270124-56-bright.jpg",
+          "share": "https://holidaychasers.ie/social/p/ork-fao-20270205-20270207-32-ork-fue-20270117-20270124-56-bright.html"
         }
       },
       "deals": [
         {
           "ap": "ORK",
-          "kind": "week",
+          "kind": "weekend",
           "code": "FAO",
           "city": "Faro",
-          "price": 36,
-          "dep": "2027-01-15",
-          "ret": "2027-01-22",
+          "price": 32,
+          "dep": "2027-02-05",
+          "ret": "2027-02-07",
           "stops": 0,
           "airline": "Ryanair"
         },
         {
           "ap": "ORK",
           "kind": "week",
-          "code": "LPA",
-          "city": "Las Palmas",
-          "price": 54,
-          "dep": "2027-01-10",
-          "ret": "2027-01-17",
+          "code": "FUE",
+          "city": "Fuerteventura",
+          "price": 56,
+          "dep": "2027-01-17",
+          "ret": "2027-01-24",
           "stops": 0,
           "airline": "Ryanair"
         }
       ],
-      "expires": "2027-01-10"
+      "expires": "2027-01-17"
     },
     {
       "id": "week_ork",
@@ -205,7 +205,7 @@
       "id": "sun_dub",
       "type": "cards",
       "airport": "DUB",
-      "caption": "✈️ Winter sun, return flights from Dublin: Malaga from €43 per person, Sat 16 – Sat 23 Jan. Or Faro from €52 (Fri 18 – Sun 20 Dec). Prices are for the flights. Fares change, so check the live deal and plan the rest: holidaychasers.ie/?dest=AGP&from=DUB&out=2027-01-16&ret=2027-01-23&utm_source=facebook&utm_medium=social (Photos: Wikimedia Commons)",
+      "caption": "✈️ Winter sun, return flights from Dublin: Malaga from €43 per person, Sat 16 – Sat 23 Jan. Or Faro from €55 (Sat 6 – Sat 13 Feb). Prices are for the flights. Fares change, so check the live deal and plan the rest: holidaychasers.ie/?dest=AGP&from=DUB&out=2027-01-16&ret=2027-01-23&utm_source=facebook&utm_medium=social (Photos: Wikimedia Commons)",
       "link": "holidaychasers.ie/?dest=AGP&from=DUB&out=2027-01-16&ret=2027-01-23&utm_source=facebook&utm_medium=social",
       "poster": "social/out/sun_dub_classic.png",
       "story": "social/out/sun_dub_classic_story.png",
@@ -213,20 +213,20 @@
         "classic": {
           "feed": "social/out/sun_dub_classic.png",
           "story": "social/out/sun_dub_classic_story.png",
-          "card": "social/card/dub-agp-20270116-20270123-43-dub-fao-20261218-20261220-52-classic.jpg",
-          "share": "https://holidaychasers.ie/social/p/dub-agp-20270116-20270123-43-dub-fao-20261218-20261220-52-classic.html"
+          "card": "social/card/dub-agp-20270116-20270123-43-dub-fao-20270206-20270213-55-classic.jpg",
+          "share": "https://holidaychasers.ie/social/p/dub-agp-20270116-20270123-43-dub-fao-20270206-20270213-55-classic.html"
         },
         "ivory": {
           "feed": "social/out/sun_dub_ivory.png",
           "story": "social/out/sun_dub_ivory_story.png",
-          "card": "social/card/dub-agp-20270116-20270123-43-dub-fao-20261218-20261220-52-ivory.jpg",
-          "share": "https://holidaychasers.ie/social/p/dub-agp-20270116-20270123-43-dub-fao-20261218-20261220-52-ivory.html"
+          "card": "social/card/dub-agp-20270116-20270123-43-dub-fao-20270206-20270213-55-ivory.jpg",
+          "share": "https://holidaychasers.ie/social/p/dub-agp-20270116-20270123-43-dub-fao-20270206-20270213-55-ivory.html"
         },
         "bright": {
           "feed": "social/out/sun_dub_bright.png",
           "story": "social/out/sun_dub_bright_story.png",
-          "card": "social/card/dub-agp-20270116-20270123-43-dub-fao-20261218-20261220-52-bright.jpg",
-          "share": "https://holidaychasers.ie/social/p/dub-agp-20270116-20270123-43-dub-fao-20261218-20261220-52-bright.html"
+          "card": "social/card/dub-agp-20270116-20270123-43-dub-fao-20270206-20270213-55-bright.jpg",
+          "share": "https://holidaychasers.ie/social/p/dub-agp-20270116-20270123-43-dub-fao-20270206-20270213-55-bright.html"
         }
       },
       "deals": [
@@ -243,17 +243,17 @@
         },
         {
           "ap": "DUB",
-          "kind": "weekend",
+          "kind": "week",
           "code": "FAO",
           "city": "Faro",
-          "price": 52,
-          "dep": "2026-12-18",
-          "ret": "2026-12-20",
+          "price": 55,
+          "dep": "2027-02-06",
+          "ret": "2027-02-13",
           "stops": 0,
           "airline": "Ryanair"
         }
       ],
-      "expires": "2026-12-18"
+      "expires": "2027-01-16"
     },
     {
       "id": "week_dub",
